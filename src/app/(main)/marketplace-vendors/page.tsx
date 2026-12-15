@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { userApiService } from "@/services/user-api-service";
+import { publicApiService } from "@/services/public-api-service";
 import {
   AdminEventVendorProfile,
   EventVendorReviewStatus,
@@ -28,6 +29,8 @@ export default function MarketplaceVendorsPage() {
   const [reactivatingTerminalId, setReactivatingTerminalId] = useState<string | null>(null);
   const [referralCode, setReferralCode] = useState("");
   const [savingReferralCode, setSavingReferralCode] = useState(false);
+  const [foodVendorPlanId, setFoodVendorPlanId] = useState("");
+  const [convertingToFoodVendor, setConvertingToFoodVendor] = useState(false);
   const listQuery = useQuery({
     queryKey: ["marketplace-vendors", status],
     queryFn: () => marketplaceApiService.listEventVendorProfiles(status),
@@ -42,11 +45,23 @@ export default function MarketplaceVendorsPage() {
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const foodPlansQuery = useQuery({
+    queryKey: ["food-vendor-plans"],
+    queryFn: () => publicApiService.getPlanList("", 1, 100),
+    staleTime: 5 * 60_000,
+  });
   const profileValue = listQuery.data?.data?.data?.profileList;
   const profiles = Array.isArray(profileValue) ? profileValue : [];
   const detail = detailQuery.data?.data?.data;
+  const foodVendorPlans = (foodPlansQuery.data?.data?.data?.planList || []).filter(
+    (plan: any) =>
+      plan?.slug !== "SUB_MARKETPLACE_VENDOR" &&
+      plan?.capabilities?.vendorSubtype !== "EVENT_VENDOR" &&
+      !plan?.capabilities?.eventVendorOnly,
+  );
   useEffect(() => {
     setReferralCode(detail?.eventVendorProfile?.vendor_user_id?.referralCode || "");
+    setFoodVendorPlanId("");
   }, [detail?.eventVendorProfile?.vendor_user_id?._id, detail?.eventVendorProfile?.vendor_user_id?.referralCode]);
 
   const review = async (reviewStatus: "APPROVED" | "REJECTED") => {
@@ -97,6 +112,26 @@ export default function MarketplaceVendorsPage() {
       toast.error(error?.response?.data?.message || "Unable to update referral code.");
     } finally { setSavingReferralCode(false); }
   };
+  const convertToFoodVendor = async () => {
+    if (!selected || !foodVendorPlanId) {
+      toast.error("Select the food-vendor plan first.");
+      return;
+    }
+    const plan = foodVendorPlans.find((item: any) => item._id === foodVendorPlanId);
+    if (!window.confirm(`Convert this Marketplace Vendor to a Food Vendor on the ${plan?.name || "selected"} plan? Their Marketplace profile will be archived, not deleted.`)) return;
+    setConvertingToFoodVendor(true);
+    try {
+      await marketplaceApiService.convertEventVendorToFoodVendor(selected.profile_id, foodVendorPlanId);
+      toast.success("Vendor converted to Food Vendor. Their Marketplace profile was archived.");
+      setSelected(null);
+      setFoodVendorPlanId("");
+      await listQuery.refetch();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Unable to convert this vendor.");
+    } finally {
+      setConvertingToFoodVendor(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -139,6 +174,22 @@ export default function MarketplaceVendorsPage() {
             <p className="mt-2"><strong>Types:</strong> {(detail.eventVendorProfile.vendor_types || []).join(", ") || "None"}</p>
             <p><strong>Categories:</strong> {(detail.eventVendorProfile.merchandise_categories || []).map((item) => CATEGORY_LABELS[item] || item).join(", ") || "None"}</p>
             <p><strong>Contact:</strong> {detail.eventVendorProfile.vendor_user_id?.email || "Vendor account unavailable"}</p>
+            <div className="mt-4 rounded border border-amber-300 bg-amber-50 p-3">
+              <h3 className="font-semibold">Convert to Food Vendor</h3>
+              <p className="mt-1 text-sm text-slate-700">Use only when this account selected the Marketplace plan by mistake. This creates a food-vendor profile and archives the Marketplace profile; it does not delete the account or its history.</p>
+              <div className="mt-3 flex flex-wrap items-end gap-3">
+                <div className="w-full max-w-sm space-y-2">
+                  <label className="text-sm font-medium">Food-vendor plan</label>
+                  <select className="w-full rounded border bg-white p-2" value={foodVendorPlanId} onChange={(event) => setFoodVendorPlanId(event.target.value)} disabled={convertingToFoodVendor || foodPlansQuery.isLoading}>
+                    <option value="">{foodPlansQuery.isLoading ? "Loading plans…" : "Select a plan"}</option>
+                    {foodVendorPlans.map((plan: any) => <option key={plan._id} value={plan._id}>{plan.name}</option>)}
+                  </select>
+                </div>
+                <Button variant="outline" disabled={!foodVendorPlanId || convertingToFoodVendor} onClick={convertToFoodVendor}>
+                  {convertingToFoodVendor ? "Converting…" : "Convert to Food Vendor"}
+                </Button>
+              </div>
+            </div>
             <div className="mt-4 rounded border p-3"><h3 className="font-semibold">Referral Attribution</h3><p className="mt-1 text-sm text-slate-600">Admin-only. This is not shown in the Marketplace Vendor profile.</p><div className="mt-3 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm space-y-2"><label className="text-sm font-medium">Referral Code</label><Input value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} placeholder="Leave blank to clear" /></div><Button disabled={savingReferralCode || !detail.eventVendorProfile.vendor_user_id?._id} onClick={saveReferralCode}>{savingReferralCode ? "Saving…" : "Save Referral Code"}</Button></div></div>
             <div className="mt-4 rounded border p-3">
               <h3 className="font-semibold">Tap to Pay Activation</h3>

@@ -658,6 +658,13 @@ class MarketplaceApiService extends BaseAPI {
     );
   }
 
+  convertEventVendorToFoodVendor(profileId: string, planId: string) {
+    return this.post<IResponse<{ foodTruck: { _id: string }; plan: { _id: string; name: string } }>>(
+      `${APIEndpoint.MARKETPLACE}/admin/event-vendors/${profileId}/convert-to-food-vendor`,
+      { planId },
+    );
+  }
+
   updateEventVendorTapToPayTerminal(
     profileId: string,
     terminalId: string,
