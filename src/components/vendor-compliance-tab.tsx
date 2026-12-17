@@ -4,6 +4,7 @@ import * as React from "react";
 import dayjs from "dayjs";
 import { ChevronDown, ChevronRight, ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,6 +64,7 @@ const currentDocuments = (documents: ComplianceDocument[]) => {
 export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
   const [payeeOpen, setPayeeOpen] = React.useState(true);
   const [truckOpen, setTruckOpen] = React.useState(true);
+  const [submittingOcr, setSubmittingOcr] = React.useState(false);
   const activeQuery = useQuery({
     queryKey: ["vendor-compliance-documents", foodTruckId, "active"],
     queryFn: () => vendorComplianceApiService.listDocuments({ page: 1, limit: 100, food_truck_id: foodTruckId }),
@@ -82,6 +84,23 @@ export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
   const summary = summaryQuery.data?.data?.data?.compliance;
   const verification = summary?.external_verification;
   const refresh = () => Promise.all([activeQuery.refetch(), summaryQuery.refetch()]);
+  const rerunOcr = async () => {
+    setSubmittingOcr(true);
+    try {
+      const response = await vendorComplianceApiService.submitDocumentsForOcr(foodTruckId);
+      const documents = response.data?.data?.complianceDocumentList || [];
+      toast.success(
+        documents.length
+          ? `${documents.length} compliance document${documents.length === 1 ? "" : "s"} submitted for OCR.`
+          : "No eligible compliance documents need an OCR retry.",
+      );
+      await refresh();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Unable to submit compliance documents for OCR.");
+    } finally {
+      setSubmittingOcr(false);
+    }
+  };
 
   const renderDocument = (document: ComplianceDocument) => {
     const url = document.access_url || document.file_url;
@@ -122,7 +141,13 @@ export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
           <h2 className="text-xl font-semibold">Compliance</h2>
           <p className="text-sm text-muted-foreground">Read-only automated compliance record. Staff cannot verify, reject, edit, or replace compliance evidence.</p>
         </div>
-        <Button variant="outline" onClick={refresh}><RefreshCw className="mr-2 h-4 w-4" /> Refresh</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={submittingOcr} onClick={rerunOcr}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${submittingOcr ? "animate-spin" : ""}`} />
+            {submittingOcr ? "Submitting OCR…" : "Re-run OCR"}
+          </Button>
+          <Button variant="outline" onClick={refresh}><RefreshCw className="mr-2 h-4 w-4" /> Refresh</Button>
+        </div>
       </div>
 
       <section className="rounded-lg border bg-card p-4">

@@ -100,6 +100,18 @@ class VendorComplianceApiService extends BaseAPI {
     );
   }
 
+  submitDocumentsForOcr(foodTruckId: string, documentTypes?: string[]) {
+    return this.post<{
+      data: {
+        complianceDocumentList: ComplianceDocument[];
+        compliance: VendorComplianceSummary;
+      };
+    }>(
+      `${APIEndpoint.VENDOR_COMPLIANCE}/food-truck/${foodTruckId}/submit`,
+      documentTypes?.length ? { document_types: documentTypes } : {},
+    );
+  }
+
   listDocuments(params?: {
     page?: number;
     limit?: number;
