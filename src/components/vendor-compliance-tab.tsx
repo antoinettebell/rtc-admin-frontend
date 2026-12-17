@@ -85,9 +85,17 @@ export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
   const verification = summary?.external_verification;
   const refresh = () => Promise.all([activeQuery.refetch(), summaryQuery.refetch()]);
   const rerunOcr = async () => {
+    const documentTypes = [...new Set(legalPayeeDocuments.map((document) => document.document_type).filter(Boolean))];
+    if (!documentTypes.length) {
+      toast.error("No current legal-payee documents are available for OCR.");
+      return;
+    }
+    if (!window.confirm("Re-run OCR for all current legal-payee documents? This will replace their current OCR review status.")) {
+      return;
+    }
     setSubmittingOcr(true);
     try {
-      const response = await vendorComplianceApiService.submitDocumentsForOcr(foodTruckId);
+      const response = await vendorComplianceApiService.submitDocumentsForOcr(foodTruckId, documentTypes);
       const documents = response.data?.data?.complianceDocumentList || [];
       toast.success(
         documents.length
