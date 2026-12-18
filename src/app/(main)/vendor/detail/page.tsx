@@ -2072,7 +2072,14 @@ export default function VendorDetail() {
 
             <TabsContent value="compliance">
               {result?.user?.foodTruck?._id ? (
-                <VendorComplianceTab foodTruckId={result.user.foodTruck._id} />
+                <VendorComplianceTab
+                  foodTruckId={result.user.foodTruck._id}
+                  vendorProfileName={
+                    (result.user.foodTruck as any).legal_business_name ||
+                    result.user.foodTruck.name ||
+                    null
+                  }
+                />
               ) : (
                 <div className="rounded-lg border p-6 text-sm text-muted-foreground">
                   This vendor does not have a food truck profile yet.

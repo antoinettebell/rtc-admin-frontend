@@ -52,6 +52,27 @@ const formatCalendarDate = (value?: string | null) => {
   return dateOnly ? dayjs(dateOnly).format("MMM D, YYYY") : dayjs(value).format("MMM D, YYYY");
 };
 
+const firstExtractedValue = (document: ComplianceDocument, keys: string[]) => {
+  for (const key of keys) {
+    const value = document.extracted_fields?.[key];
+    if (value !== undefined && value !== null && String(value).trim()) return String(value);
+  }
+  return null;
+};
+
+const ocrExpirationDate = (document: ComplianceDocument) => firstExtractedValue(document, [
+  "expiration_date", "expirationDate", "expiry_date", "expiryDate", "expires_at", "expiresAt",
+  "exp_date", "expDate", "valid_until", "validUntil", "valid_through", "validThrough",
+]);
+
+const ocrIssueDate = (document: ComplianceDocument) => firstExtractedValue(document, [
+  "issue_date", "issueDate", "issued_date", "issuedDate", "date_issued", "dateIssued",
+]);
+
+const ocrBusinessName = (document: ComplianceDocument) => firstExtractedValue(document, [
+  "business_name", "legal_business_name", "company_name", "entity_name", "taxpayer_name",
+]);
+
 // A legal payee or a truck unit has one current record for each document type.
 // Historical replacements may remain for audit, but must not appear as duplicates.
 const currentDocuments = (documents: ComplianceDocument[]) => {
@@ -70,7 +91,13 @@ const currentDocuments = (documents: ComplianceDocument[]) => {
   });
 };
 
-export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
+export function VendorComplianceTab({
+  foodTruckId,
+  vendorProfileName,
+}: {
+  foodTruckId: string;
+  vendorProfileName?: string | null;
+}) {
   const [payeeOpen, setPayeeOpen] = React.useState(true);
   const [truckOpen, setTruckOpen] = React.useState(true);
   const [submittingOcr, setSubmittingOcr] = React.useState(false);
@@ -122,6 +149,16 @@ export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
   const renderDocument = (document: ComplianceDocument) => {
     const url = document.access_url || document.file_url;
     const operational = document.document_scope === "TRUCK_UNIT";
+    const vendorIssueDate = document.vendor_entered_issue_date || document.issue_date;
+    const vendorExpirationDate = document.vendor_entered_expiration_date || document.expiration_date;
+    const detectedIssueDate = ocrIssueDate(document);
+    const detectedExpirationDate = ocrExpirationDate(document);
+    const detectedBusinessName = ocrBusinessName(document);
+    const nameMatched = document.extracted_fields?.legal_business_name_match;
+    const showOcrComparison = !operational && (
+      vendorIssueDate || vendorExpirationDate || detectedIssueDate || detectedExpirationDate ||
+      detectedBusinessName || typeof nameMatched === "boolean" || document.ocr_error_message
+    );
 
     return (
       <div key={document.document_id} className="flex flex-col gap-3 border-t p-4 first:border-t-0 lg:flex-row lg:items-center lg:justify-between">
@@ -141,8 +178,26 @@ export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
             Issued: {formatCalendarDate(document.issue_date)}
             {document.expiration_date ? ` · Expires: ${formatCalendarDate(document.expiration_date)}` : ""}
             {grade(document) ? ` · Grade ${String(grade(document)).toUpperCase()}` : ""}
-            {!operational && document.ocr_error_message ? ` · ${document.ocr_error_message}` : ""}
           </div>
+          {showOcrComparison ? (
+            <div className="mt-3 rounded-md border bg-slate-50 p-3 text-xs text-slate-700">
+              <div className="font-semibold text-slate-900">Vendor vs. OCR</div>
+              <div className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                <div><span className="font-medium">Vendor-entered issue date:</span> {formatCalendarDate(vendorIssueDate)}</div>
+                <div><span className="font-medium">OCR-detected issue date:</span> {formatCalendarDate(detectedIssueDate)}</div>
+                <div><span className="font-medium">Vendor-entered expiration:</span> {formatCalendarDate(vendorExpirationDate)}</div>
+                <div><span className="font-medium">OCR-detected expiration:</span> {formatCalendarDate(detectedExpirationDate)}</div>
+                {vendorProfileName ? <div><span className="font-medium">Vendor profile name:</span> {vendorProfileName}</div> : null}
+                {detectedBusinessName ? <div><span className="font-medium">OCR-detected business name:</span> {detectedBusinessName}</div> : null}
+                {typeof nameMatched === "boolean" ? (
+                  <div><span className="font-medium">Name validation:</span> {nameMatched ? "Matched" : "Did not match"}</div>
+                ) : null}
+              </div>
+              {document.ocr_error_message ? (
+                <div className="mt-2 border-t pt-2 text-amber-800"><span className="font-medium">OCR result:</span> {document.ocr_error_message}</div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         {url ? <Button variant="outline" size="sm" onClick={() => window.open(url, "_blank", "noopener,noreferrer")}><ExternalLink className="mr-1 h-4 w-4" /> Open</Button> : null}
       </div>
