@@ -73,6 +73,21 @@ const ocrBusinessName = (document: ComplianceDocument) => firstExtractedValue(do
   "business_name", "legal_business_name", "company_name", "entity_name", "taxpayer_name",
 ]);
 
+const taxIdentifierOutcomeLabel = (value: unknown) => {
+  switch (String(value || "").toUpperCase()) {
+    case "MATCHED":
+      return "Matched";
+    case "NOT_DETECTED":
+      return "Not detected by OCR";
+    case "MISMATCH":
+      return "Does not match vendor profile";
+    case "PROFILE_UNAVAILABLE":
+      return "Vendor profile has no usable saved tax ID";
+    default:
+      return null;
+  }
+};
+
 // A legal payee or a truck unit has one current record for each document type.
 // Historical replacements may remain for audit, but must not appear as duplicates.
 const currentDocuments = (documents: ComplianceDocument[]) => {
@@ -155,6 +170,9 @@ export function VendorComplianceTab({
     const detectedExpirationDate = ocrExpirationDate(document);
     const detectedBusinessName = ocrBusinessName(document);
     const nameMatched = document.extracted_fields?.legal_business_name_match;
+    const taxIdentifierOutcome = taxIdentifierOutcomeLabel(
+      document.extracted_fields?.tax_identifier_ocr_outcome,
+    );
     const showOcrComparison = !operational && (
       vendorIssueDate || vendorExpirationDate || detectedIssueDate || detectedExpirationDate ||
       detectedBusinessName || typeof nameMatched === "boolean" || document.ocr_error_message
@@ -191,6 +209,9 @@ export function VendorComplianceTab({
                 {detectedBusinessName ? <div><span className="font-medium">OCR-detected business name:</span> {detectedBusinessName}</div> : null}
                 {typeof nameMatched === "boolean" ? (
                   <div><span className="font-medium">Name validation:</span> {nameMatched ? "Matched" : "Did not match"}</div>
+                ) : null}
+                {document.document_type === "W9" && taxIdentifierOutcome ? (
+                  <div><span className="font-medium">Tax ID validation:</span> {taxIdentifierOutcome}</div>
                 ) : null}
               </div>
               {document.ocr_error_message ? (
