@@ -43,6 +43,15 @@ const badgeClass = (value?: string | null) => {
 const grade = (document: ComplianceDocument) =>
   document.extracted_fields?.sanitation_grade || document.extracted_fields?.manual_sanitation_grade || null;
 
+// Compliance issue and expiration values are calendar dates. Format the date
+// portion directly so an ISO midnight value cannot render as the prior day in
+// the administrator's local time zone.
+const formatCalendarDate = (value?: string | null) => {
+  if (!value) return "Not provided";
+  const dateOnly = String(value).match(/^(\d{4}-\d{2}-\d{2})/)?.[1];
+  return dateOnly ? dayjs(dateOnly).format("MMM D, YYYY") : dayjs(value).format("MMM D, YYYY");
+};
+
 // A legal payee or a truck unit has one current record for each document type.
 // Historical replacements may remain for audit, but must not appear as duplicates.
 const currentDocuments = (documents: ComplianceDocument[]) => {
@@ -129,8 +138,8 @@ export function VendorComplianceTab({ foodTruckId }: { foodTruckId: string }) {
             Uploaded {document.created_at ? dayjs(document.created_at).format("MMM D, YYYY h:mm A") : "date unavailable"}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            Issued: {document.issue_date ? dayjs(document.issue_date).format("MMM D, YYYY") : "Not provided"}
-            {document.expiration_date ? ` · Expires: ${dayjs(document.expiration_date).format("MMM D, YYYY")}` : ""}
+            Issued: {formatCalendarDate(document.issue_date)}
+            {document.expiration_date ? ` · Expires: ${formatCalendarDate(document.expiration_date)}` : ""}
             {grade(document) ? ` · Grade ${String(grade(document)).toUpperCase()}` : ""}
             {!operational && document.ocr_error_message ? ` · ${document.ocr_error_message}` : ""}
           </div>
